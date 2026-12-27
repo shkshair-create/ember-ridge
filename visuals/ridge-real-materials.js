@@ -20,7 +20,12 @@ export function createRealRidgeMaterials(T,{tier='low',environment=null,seed=29}
    const brush=name==='steel'||name==='rustedSteel'?Math.cos(v*26)*.2:0;
    const grain=name==='wood'?Math.sin(19*u+2*Math.sin(v)+.7*Math.sin(3*v))*.52:0;
    const wave=name==='water'?(Math.sin(6*u+3*v)+Math.sin(4*v-3*u))*.42:0;
-   h[i]=name==='water'?wave+fine*.05:fine*.72+patch*.27+brush+grain;
+   const rake=name==='concrete'?Math.sin(24*u+v)*.23:0;
+   const dune=name==='sand'?Math.sin(9*u+1.6*Math.sin(2*v))*.38:0;
+   const leaf=name==='foliage'?Math.cos(8*u+3*Math.abs(Math.sin(v)))*.11:0;
+   const tread=name==='rubber'?Math.max(0,Math.cos(8*v+Math.sin(3*u))-.62)*.45:0;
+   const fleck=name==='rock'?fine*Math.abs(patch)*.37:0;
+   h[i]=name==='water'?wave+fine*.05:fine*.72+patch*.27+brush+grain+rake+dune+leaf-tread+fleck;
    for(let c=0;c<3;c++)a[j+c]=clamp((1-rust)*base[c]+rust*[138,77,49][c]+s*h[i]-pool*9,0,255);
    a[j+3]=rm[j+3]=255;rm[j]=255;
    rm[j+1]=Math.round(255*clamp(r+patch*.12+fine*.08+rust*.51-pool*.22,.09,1));
