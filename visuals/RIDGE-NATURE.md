@@ -1,0 +1,5 @@
+# Ridge nature integration
+
+Import `buildRidgeNature` from `./visuals/ridge-nature.js`. Pass the same Three.js namespace as the renderer: `const nature = buildRidgeNature(THREE, { tier: quality, seed: 41 }); scene.add(nature.root);`. The scene is Y-up. It places a distant range and clouds on negative Z, conifers to the left and the coast to the right. Reposition the root to frame the chosen route; it provides decorative geometry only, not terrain collision, navigation, streaming or reflection passes.
+
+Build Low first on Redmi 8; use the same seed and existing sunset/neon/night lighting across tiers. Keep mountain and coast silhouettes and reduce counts before removing scenery categories. The six instanced batches should stay reused across frames. On a tier change call `nature.dispose()` before creating a replacement. Verify scene composition, draw calls, memory across repeated tier changes and sustained frame pacing on the actual device. The demo lane must include `visuals/` in the published artifact before importing the module.
