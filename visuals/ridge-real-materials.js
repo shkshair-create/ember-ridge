@@ -1,0 +1,36 @@
+// Original procedural PBR surfaces in real-world units; no texture downloads.
+const tiers={low:64,medium:128,high:256};
+const spec={asphalt:[[71,68,66],.88,0,24,.14],wetAsphalt:[[54,54,55],.32,0,15,.08],steel:[[161,161,158],.32,.92,12,.07],rustedSteel:[[161,161,158],.37,.92,17,.13],rubber:[[39,37,36],.94,0,12,.18],foliage:[[77,93,53],.83,0,25,.1],rock:[[113,105,94],.87,0,41,.24],dirt:[[111,82,61],.91,0,31,.18]};
+const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
+export function createRealRidgeMaterials(T,{tier='low',environment=null,seed=29}={}){
+ const n=tiers[tier]??tiers.low,materials=[],textures=[];
+ function texture(data,srgb){const t=new T.DataTexture(data,n,n);t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.needsUpdate=true;textures.push(t);return t;}
+ function material(p,physical=false){const m=physical?new T.MeshPhysicalMaterial(p):new T.MeshStandardMaterial(p);materials.push(m);return m;}
+ const surfaces={};
+ for(const [name,[base,r,m,s,depth]] of Object.entries(spec)){
+  const a=new Uint8Array(n*n*4),rm=new Uint8Array(n*n*4),normal=new Uint8Array(n*n*4),h=new Float32Array(n*n);
+  const tau=Math.PI*2,hash=(x,y)=>((Math.imul(x+seed,1836311903)^Math.imul(y+9,2971215073))>>>0)/4294967295;
+  const idx=(x,y)=>((y+n)%n)*n+(x+n)%n;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const u=x/n*tau,v=y/n*tau,i=y*n+x,j=i*4;
+   const patch=(Math.sin(3*u+Math.cos(5*v))*.55+Math.cos(4*v-2*u)*.45),fine=hash(x,y)-.5;
+   const rust=name==='rustedSteel'?clamp((patch-.06+fine*.16)*2,0,1):0;
+   const pool=name==='wetAsphalt'?clamp((patch+.15)*.68,0,1):0;
+   const brush=name==='steel'||name==='rustedSteel'?Math.cos(v*26)*.2:0;
+   h[i]=fine*.72+patch*.27+brush;
+   for(let c=0;c<3;c++)a[j+c]=clamp((1-rust)*base[c]+rust*[138,77,49][c]+s*h[i]-pool*9,0,255);
+   a[j+3]=rm[j+3]=255;rm[j]=255;
+   rm[j+1]=Math.round(255*clamp(r+patch*.12+fine*.08+rust*.51-pool*.22,.09,1));
+   rm[j+2]=Math.round(255*m*(1-rust));
+  }
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const j=idx(x,y)*4,nx=(h[idx(x-1,y)]-h[idx(x+1,y)])*depth,ny=(h[idx(x,y-1)]-h[idx(x,y+1)])*depth,k=Math.hypot(nx,ny,1);
+   normal[j]=Math.round((nx/k*.5+.5)*255);normal[j+1]=Math.round((ny/k*.5+.5)*255);normal[j+2]=Math.round((1/k*.5+.5)*255);normal[j+3]=255;
+  }
+  const packed=texture(rm,false),isWet=name==='wetAsphalt',isMetal=m>0;
+  surfaces[name]=material({map:texture(a,true),roughnessMap:packed,metalnessMap:packed,normalMap:texture(normal,false),roughness:1,metalness:1,envMap:environment,envMapIntensity:isMetal?1.1:isWet?.78:.38,...(isWet&&tier==='high'?{clearcoat:.36,clearcoatRoughness:.21}:{})},isWet&&tier==='high');
+ }
+ // Low/medium transparent windshield keeps a cheap environment reflection. High uses a single physical transmission material.
+ surfaces.glass=material(tier==='high'?{color:0xc5d8e0,roughness:.16,transparent:false,transmission:.84,thickness:.045,ior:1.5,envMap:environment,envMapIntensity:.9}:{color:0x526e80,roughness:.19,metalness:.08,transparent:true,opacity:.51,depthWrite:false,envMap:environment,envMapIntensity:.85},tier==='high');
+ let dead=false;return {surfaces:Object.freeze(surfaces),textureSize:n,dispose(){if(dead)return;dead=true;for(const m of materials)m.dispose();for(const t of textures)t.dispose();}};
+}
