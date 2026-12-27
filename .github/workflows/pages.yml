@@ -1,0 +1,42 @@
+name: Test and deploy rally
+on:
+  push:
+    branches: [main, rally-upgrade]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sed -n '/<script type="module">/,$p' index.html | sed '1d;$d' > /tmp/rally.mjs
+          test -s /tmp/rally.mjs
+          node --check /tmp/rally.mjs
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8080 &
+          node <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{const b=await chromium.launch({args:['--enable-unsafe-swiftshader']});try{const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await p.goto('http://127.0.0.1:8080');await p.waitForSelector('html[data-ready=true]');await p.tap('#camera');if(!((await p.textContent('#camera')).includes('Orbit')))throw Error('Camera did not switch');for(let i=0;i<3;i++)await p.tap('#camera');await p.tap('#start');await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Gate cleared'),null,{timeout:12000});await p.keyboard.up('ArrowUp');}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - run: mkdir public && cp index.html public/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
+        id: deployment
